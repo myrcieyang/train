@@ -1,0 +1,1449 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>午夜列车 - 沉浸式白噪音</title>
+    <style>
+        :root {
+            /* 灯光色调更暖黄 */
+            --lamp-glow: #ffca60;
+            --lamp-bulb-surface: rgba(255, 245, 210, 0.9);
+            /* 黄铜材质 (加深为暗色做旧复古黄铜) */
+            --brass-dark: #25180e;
+            --brass-med: #422d19;
+            --brass-light: #6b4d2e;
+            --brass-highlight: #96764d;
+            /* 黑色金属 */
+            --metal-black: #1a1a1a;
+            /* 时钟木材质 */
+            --clock-wood-light: #9e4b22;
+            --clock-wood-mid: #7a3513;
+            --clock-wood-dark: #4a1d06;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #000;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            user-select: none;
+        }
+
+        /* Three.js 画布容器 */
+        #canvas-container {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        /* 车厢内部 UI 覆盖层 */
+        #train-cabin {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 2;
+            pointer-events: none;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* 窗户玻璃区 */
+        .window-frame {
+            position: relative;
+            width: 85%;
+            max-width: 1200px;
+            height: 75%;
+            border-radius: 20px;
+            display: flex;
+            overflow: hidden;
+            /* 玻璃四周暗角 */
+            box-shadow: inset 0 0 60px rgba(0,0,0,0.8);
+        }
+
+        /* 玻璃反光 */
+        .glass-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 50% -10%, rgba(255, 200, 100, 0.12) 0%, transparent 60%),
+                radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.6) 100%);
+            border-radius: 20px;
+            overflow: hidden;
+            pointer-events: none;
+            transition: background 0.5s ease;
+        }
+
+        .glass-overlay::after {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: 
+                radial-gradient(circle at 20% 30%, rgba(255,255,255,0.02) 0%, transparent 20%),
+                radial-gradient(circle at 80% 70%, rgba(255,255,255,0.015) 0%, transparent 30%),
+                linear-gradient(135deg, rgba(255,255,255,0.03) 0%, transparent 20%, transparent 80%, rgba(255,255,255,0.01) 100%);
+        }
+
+        /* --- 全新复古工业吊灯结构 --- */
+        .pendant-lamp-container {
+            position: absolute;
+            top: -20px; 
+            left: 50%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            transform-origin: top center; 
+            animation: sway 5s ease-in-out infinite;
+            z-index: 5;
+            pointer-events: auto;
+            cursor: pointer;
+        }
+
+        .pendant-wire {
+            width: 4px;
+            height: 90px;
+            background: #111;
+            box-shadow: inset 1px 0 2px rgba(255,255,255,0.1);
+        }
+
+        /* 金属灯颈连接部 */
+        .pendant-brass-fitting { display: flex; flex-direction: column; align-items: center; margin-top: -1px; transition: filter 0.3s ease; }
+        
+        /* 顶部细圆柱 */
+        .brass-stem { width: 14px; height: 35px; background: linear-gradient(90deg, var(--brass-dark), var(--brass-light) 40%, var(--brass-highlight) 50%, var(--brass-med) 70%, var(--brass-dark)); }
+        
+        /* 喇叭形过渡段 */
+        .brass-bell { width: 52px; height: 35px; background: linear-gradient(90deg, var(--brass-dark), var(--brass-light) 40%, var(--brass-highlight) 50%, var(--brass-med) 70%, var(--brass-dark)); clip-path: polygon(36% 0, 64% 0, 100% 100%, 0 100%); margin-top: -2px; }
+        
+        /* 底环 */
+        .brass-ring { width: 62px; height: 8px; background: linear-gradient(90deg, var(--brass-dark), var(--brass-light) 40%, var(--brass-highlight) 50%, var(--brass-med) 70%, var(--brass-dark)); border-radius: 4px; margin-top: -3px; z-index: 3; }
+        
+        .pendant-shade-wrapper { position: relative; display: flex; justify-content: center; filter: drop-shadow(0 15px 25px rgba(0,0,0,0.8)); margin-top: -2px; z-index: 2; }
+        
+        /* 圆盘形灯罩 */
+        .pendant-shade { 
+            width: 320px; 
+            height: 75px; 
+            background-color: var(--brass-med);
+            /* 叠加垂直和水平渐变，重现复古做旧的拉丝纹理与光影 */
+            background-image: 
+                linear-gradient(to bottom, rgba(0,0,0,0.5) 0%, transparent 40%, rgba(0,0,0,0.8) 100%),
+                linear-gradient(90deg, #1c130b 0%, #3a2715 15%, #5a4124 35%, #85663f 50%, #4a341d 70%, #26190e 85%, #120b06 100%);
+            /* 切出倒截锥体，精确匹配62px的底环 (100% - 62/320)/2 = 40.3% */
+            clip-path: polygon(40.3% 0, 59.7% 0, 100% 100%, 0% 100%); 
+            position: relative; 
+            z-index: 2; 
+            transition: filter 0.3s ease;
+        }
+        
+        /* 内部反光 */
+        .pendant-shade::after {
+            content: ''; position: absolute; bottom: 0; left: 0; right: 0; height: 15px; background: linear-gradient(to top, rgba(255, 200, 100, 0.25), transparent);
+        }
+
+        /* 底部圆形球泡 */
+        .pendant-bulb {
+            width: 75px; height: 75px; background: var(--lamp-bulb-surface);
+            border-radius: 50%; position: absolute; bottom: -35px; z-index: 1;
+            box-shadow: inset 0 0 20px rgba(255, 180, 0, 0.8), 0 0 50px 20px var(--lamp-glow), 0 0 100px 40px rgba(255, 200, 50, 0.2);
+            opacity: 0.98; display: flex; justify-content: center; align-items: center; transition: all 0.3s ease;
+        }
+
+        .bulb-filament { width: 20px; height: 20px; background: #fff1b3; border-radius: 50%; box-shadow: 0 0 15px 10px #ffb300, 0 0 30px 15px #ff8800; opacity: 0.9; transition: all 0.3s ease; }
+
+        .ceiling-glow {
+            position: absolute; top: -50px; left: 50%; transform: translateX(-50%); width: 120%; height: 500px;
+            background: radial-gradient(ellipse at top center, rgba(255, 200, 50, 0.2) 0%, transparent 70%);
+            pointer-events: none; transition: opacity 0.5s ease;
+        }
+
+        @keyframes sway { 0% { transform: translateX(-50%) rotate(-2deg); } 50% { transform: translateX(-50%) rotate(2deg); } 100% { transform: translateX(-50%) rotate(-2deg); } }
+
+        /* --- 底部桌子平台 --- */
+        #table-platform {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 120px;
+            z-index: 10;
+            transition: filter 0.5s ease;
+        }
+        .table-top {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            height: 100px;
+            background: linear-gradient(180deg, rgba(40,20,10,0.95), rgba(15,5,0,1));
+            border-top: 1px solid rgba(255,255,255,0.05);
+            box-shadow: inset 0 20px 50px rgba(0,0,0,0.8);
+        }
+        .table-front {
+            position: absolute;
+            bottom: 0;
+            width: 100%;
+            height: 20px;
+            background: #080301;
+            border-top: 2px solid #2a1106;
+            box-shadow: 0 -5px 15px rgba(0,0,0,0.8);
+        }
+
+        /* --- 复古实木座钟 --- */
+        .mantel-clock {
+            position: absolute;
+            bottom: 18px; /* 摆在桌面上 */
+            left: 50%;
+            transform: translateX(-50%); /* 确保在正中间 */
+            width: 440px;
+            height: 230px;
+            z-index: 15;
+            filter: drop-shadow(0 15px 25px rgba(0,0,0,0.9));
+            transition: filter 0.5s ease;
+        }
+
+        .mc-base-1 { position: absolute; width: 440px; height: 12px; bottom: 0; background: #2a1106; border-bottom: 2px solid #0a0300; border-radius: 3px; }
+        .mc-base-2 { position: absolute; width: 420px; height: 12px; bottom: 12px; left: 10px; background: linear-gradient(90deg, #4a1d06, var(--clock-wood-mid), #4a1d06); }
+        .mc-base-3 { position: absolute; width: 400px; height: 25px; bottom: 24px; left: 20px; background: linear-gradient(90deg, #3a1504, var(--clock-wood-mid), #3a1504); clip-path: polygon(10px 0, 390px 0, 400px 100%, 0 100%); }
+        .mc-body { position: absolute; width: 320px; height: 90px; bottom: 49px; left: 60px; background: linear-gradient(90deg, #4a1d06, var(--clock-wood-light), #4a1d06); clip-path: polygon(40px 0, 280px 0, 320px 100%, 0 100%); }
+        .mc-triangle-left { position: absolute; bottom: 55px; left: 75px; width: 60px; height: 60px; background: rgba(0,0,0,0.25); clip-path: polygon(0 100%, 100% 100%, 100% 0); border-bottom: 2px solid rgba(255,255,255,0.08); }
+        .mc-triangle-right { position: absolute; bottom: 55px; right: 75px; width: 60px; height: 60px; background: rgba(0,0,0,0.25); clip-path: polygon(0 100%, 100% 100%, 0 0); border-bottom: 2px solid rgba(255,255,255,0.08); }
+        .mc-shoulder-l { position: absolute; bottom: 139px; left: 100px; width: 30px; height: 12px; background: var(--clock-wood-mid); border-radius: 4px 0 0 0; border-top: 1px solid #c96b3a;}
+        .mc-shoulder-r { position: absolute; bottom: 139px; right: 100px; width: 30px; height: 12px; background: var(--clock-wood-mid); border-radius: 0 4px 0 0; border-top: 1px solid #c96b3a;}
+        .mc-arch { position: absolute; width: 180px; height: 90px; bottom: 139px; left: 130px; border-radius: 90px 90px 0 0; background: linear-gradient(90deg, #3a1504 0%, var(--clock-wood-mid) 50%, #3a1504 100%); box-shadow: inset 0 4px 8px rgba(255,255,255,0.1); border-top: 1px solid #c96b3a; }
+
+        .mc-face-container {
+            position: absolute;
+            width: 150px;
+            height: 150px;
+            bottom: 50px;
+            left: 145px;
+            border-radius: 50%;
+            background: radial-gradient(circle at center, #fffae6 0%, #eee1b3 100%);
+            border: 4px solid #d4af37;
+            box-shadow: inset 0 0 0 3px #fff, inset 0 0 15px rgba(0,0,0,0.3), 0 5px 15px rgba(0,0,0,0.6);
+            z-index: 20;
+        }
+
+        .mc-brand { position: absolute; top: 30px; width: 100%; text-align: center; font-family: 'Georgia', serif; font-size: 11px; font-style: italic; color: #222; line-height: 1.1; }
+        .mc-brand span { font-size: 6px; }
+        .mc-quartz { position: absolute; bottom: 42px; width: 100%; text-align: center; font-family: sans-serif; font-size: 7px; color: #333; letter-spacing: 1px; }
+        .mc-numeral {
+            position: absolute; top: 50%; left: 50%; width: 20px; height: 20px;
+            margin-top: -10px; margin-left: -10px; 
+            text-align: center; line-height: 20px;
+            font-family: 'Times New Roman', Times, serif; font-size: 14px; color: #111; font-weight: bold;
+        }
+        .mc-min-tick { position: absolute; top: 50%; left: 50%; background: #333; }
+
+        .mc-hand-wrapper { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 50%; z-index: 25; }
+        .mc-hand-hour { position: absolute; bottom: 50%; left: 50%; margin-left: -3px; width: 6px; height: 45px; background: #111; border-radius: 3px; }
+        .mc-hand-hour::before { content: ''; position: absolute; top: 8px; left: -3px; width: 12px; height: 12px; background: #111; transform: rotate(45deg); }
+        .mc-hand-min { position: absolute; bottom: 50%; left: 50%; margin-left: -2px; width: 4px; height: 62px; background: #111; border-radius: 2px; }
+        .mc-hand-min::before { content: ''; position: absolute; top: 12px; left: -2px; width: 8px; height: 8px; background: #111; transform: rotate(45deg); }
+        .mc-hand-sec { position: absolute; bottom: 50%; left: 50%; margin-left: -1px; width: 2px; height: 68px; background: #d4af37; box-shadow: 1px 0 2px rgba(0,0,0,0.3); }
+        .mc-hand-sec::after { content: ''; position: absolute; top: 100%; left: 0; width: 2px; height: 18px; background: #d4af37; }
+        .mc-center-pin { position: absolute; top: 50%; left: 50%; width: 10px; height: 10px; background: #d4af37; border-radius: 50%; transform: translate(-50%, -50%); z-index: 30; box-shadow: 0 2px 4px rgba(0,0,0,0.6); }
+
+
+        /* --- 📻 新增：老式收音机 --- */
+        .retro-radio {
+            position: absolute;
+            bottom: 22px; 
+            left: calc(50% - 510px); /* 位于时钟的左侧，拉开平均间距 */
+            width: 260px;
+            height: 155px;
+            z-index: 15;
+            cursor: pointer;
+            pointer-events: auto;
+            filter: drop-shadow(0 15px 25px rgba(0,0,0,0.8));
+            transition: filter 0.5s ease, transform 0.2s ease;
+            transform-origin: bottom center;
+        }
+
+        .retro-radio:hover {
+            transform: scale(1.02);
+        }
+
+        /* 伸缩天线 */
+        .radio-antenna {
+            position: absolute;
+            top: -110px;
+            right: 50px;
+            width: 4px;
+            height: 120px;
+            background: linear-gradient(90deg, #999, #eee, #666);
+            transform-origin: bottom center;
+            transform: rotate(35deg);
+            border-radius: 2px 2px 0 0;
+            z-index: 14;
+            box-shadow: 2px 2px 5px rgba(0,0,0,0.5);
+        }
+        .radio-antenna::before { 
+            content: ''; position: absolute; top: -4px; left: -1.5px; width: 7px; height: 7px; background: #eee; border-radius: 50%; box-shadow: inset -2px -2px 4px rgba(0,0,0,0.4);
+        }
+
+        /* 木质外壳 */
+        .radio-body {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(135deg, #a65027, #782a0b);
+            border-radius: 8px;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.9), inset 0 0 25px rgba(0,0,0,0.6);
+            padding: 10px;
+            box-sizing: border-box;
+            z-index: 15;
+        }
+
+        /* 编织网格扬声器面板 */
+        .radio-grill {
+            width: 100%; height: 100%;
+            border-radius: 4px;
+            background-color: #221105;
+            /* 利用渐变实现类似毛线交织的视觉效果 */
+            background-image: 
+                radial-gradient(#b86628 15%, transparent 16%),
+                radial-gradient(#b86628 15%, transparent 16%);
+            background-size: 8px 8px;
+            background-position: 0 0, 4px 4px;
+            box-shadow: inset 0 0 20px rgba(0,0,0,1);
+            position: relative;
+            overflow: hidden;
+        }
+
+        /* LOOPTONE 标志 */
+        .radio-brand {
+            position: absolute;
+            bottom: 15px;
+            left: 15px;
+            color: #f7d43b;
+            font-family: 'Arial Black', sans-serif;
+            font-size: 11px; /* 缩小了文字字号 */
+            letter-spacing: 1.5px;
+            text-shadow: 1px 1px 2px rgba(0,0,0,0.9);
+        }
+
+        /* 大型圆形调谐表盘 */
+        .radio-dial {
+            position: absolute;
+            top: 15px;
+            right: 25px;
+            width: 85px;
+            height: 85px;
+            border-radius: 50%;
+            background: radial-gradient(circle at center, #c8d9b8, #8fa37a); /* 复古浅绿底色 */
+            border: 4px solid #bda877; /* 黄铜边框 */
+            box-shadow: 0 5px 10px rgba(0,0,0,0.8), inset 0 0 15px rgba(0,0,0,0.5);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: all 0.4s ease;
+        }
+
+        /* 刻度圈 */
+        .radio-dial::before {
+            content: '';
+            position: absolute; width: 72px; height: 72px; border-radius: 50%; border: 1px dashed rgba(0,0,0,0.5);
+        }
+
+        /* 红色指针 */
+        .dial-needle {
+            position: absolute; bottom: 50%; left: 50%; width: 2px; height: 38px; background: #d32f2f;
+            transform-origin: bottom center; 
+            transform: rotate(-60deg); /* 初始关闭状态角度 */
+            box-shadow: 1px 1px 2px rgba(0,0,0,0.5);
+            transition: transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1);
+            z-index: 1;
+        }
+
+        /* 中央大旋钮 */
+        .dial-knob {
+            width: 38px; height: 38px; border-radius: 50%;
+            background: radial-gradient(circle at center, #f5f5f5, #b0b0b0, #555);
+            box-shadow: 0 4px 8px rgba(0,0,0,0.8), inset 0 1px 2px #fff;
+            z-index: 2;
+        }
+
+        /* 底部控制面板区域 (3个小旋钮) */
+        .radio-controls {
+            position: absolute;
+            bottom: 12px;
+            right: 20px;
+            width: 110px;
+            height: 32px;
+            background: linear-gradient(90deg, #c4a977, #9b814e);
+            border-radius: 16px;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            padding: 0 8px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.8), inset 0 1px 3px rgba(255,255,255,0.4);
+        }
+
+        .small-knob {
+            width: 22px; height: 22px; border-radius: 50%;
+            background: radial-gradient(circle at center, #eee, #777);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.8);
+            position: relative;
+        }
+        .small-knob::after { /* 旋钮上的刻度凹槽 */
+            content: ''; position: absolute; top: 2px; left: 10px; width: 2px; height: 6px; background: rgba(0,0,0,0.3);
+        }
+
+        /* 黑色橡胶底脚 */
+        .radio-feet {
+            position: absolute;
+            bottom: -6px;
+            left: 20px; right: 20px;
+            display: flex; justify-content: space-between;
+        }
+        .radio-feet::before, .radio-feet::after {
+            content: ''; width: 24px; height: 10px; background: #111; border-radius: 2px; box-shadow: 0 4px 6px rgba(0,0,0,0.8);
+        }
+
+        /* --- ⌨️ 新增：复古打字机 (Typewriter) --- */
+        .retro-typewriter {
+            position: absolute;
+            bottom: 22px;
+            left: calc(50% + 250px); /* 位于座钟的右侧，对称间距 */
+            width: 320px;
+            height: 180px;
+            z-index: 15;
+            filter: drop-shadow(0 15px 25px rgba(0,0,0,0.8));
+            transition: filter 0.5s ease;
+        }
+
+        /* 顶部纸张与滚筒结构 */
+        .tw-paper-feed {
+            position: absolute;
+            top: -60px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 220px;
+            height: 100px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .tw-paper {
+            width: 180px;
+            height: 90px;
+            background: #fdfbf7;
+            border-radius: 2px 2px 0 0;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.1), 0 -2px 10px rgba(0,0,0,0.5);
+            padding: 10px;
+            box-sizing: border-box;
+            font-family: 'Courier New', Courier, monospace;
+            font-size: 10px;
+            color: #222;
+            overflow: hidden;
+            line-height: 1.2;
+            word-wrap: break-word;
+            white-space: pre-wrap;
+            display: flex;
+            flex-direction: column;
+            justify-content: flex-end; /* 文字从底部往上冒 */
+            z-index: 1;
+        }
+
+        /* 打字时光标闪烁效果 */
+        .tw-paper::after {
+            content: '_';
+            animation: tw-blink 1s infinite;
+        }
+        @keyframes tw-blink { 0%, 100% { opacity: 1; } 50% { opacity: 0; } }
+
+        /* 黑色橡胶滚筒 */
+        .tw-roller {
+            width: 240px;
+            height: 24px;
+            background: linear-gradient(180deg, #333, #111, #222);
+            border-radius: 12px;
+            margin-top: -10px;
+            z-index: 2;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.6);
+            position: relative;
+        }
+        /* 滚筒两端的旋钮 */
+        .tw-roller::before, .tw-roller::after {
+            content: '';
+            position: absolute;
+            top: 4px;
+            width: 16px;
+            height: 16px;
+            border-radius: 50%;
+            background: radial-gradient(circle at center, #eee, #888);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.8);
+        }
+        .tw-roller::before { left: -14px; }
+        .tw-roller::after { right: -14px; }
+
+        /* 左侧金属拨杆 */
+        .tw-lever {
+            position: absolute;
+            top: 2px;
+            left: -45px;
+            width: 40px;
+            height: 8px;
+            background: linear-gradient(180deg, #ccc, #777);
+            transform-origin: right center;
+            transform: rotate(-15deg);
+            border-radius: 4px;
+            box-shadow: 2px 4px 6px rgba(0,0,0,0.6);
+            z-index: 1;
+        }
+        .tw-lever::before {
+            content: ''; position: absolute; left: -10px; top: -4px; width: 16px; height: 16px;
+            background: linear-gradient(135deg, #eee, #999); border-radius: 2px;
+        }
+
+        /* 薄荷绿机身主外壳 */
+        .tw-body {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 140px;
+            background: linear-gradient(135deg, #a5caba, #799e90); /* 复古薄荷绿 */
+            border-radius: 15px 15px 8px 8px;
+            box-shadow: inset 0 5px 15px rgba(255,255,255,0.4), inset 0 -10px 20px rgba(0,0,0,0.4), 0 10px 20px rgba(0,0,0,0.8);
+            z-index: 3;
+            overflow: hidden;
+        }
+
+        /* 机身顶部切槽 (露出打字锤) */
+        .tw-body-cutout {
+            position: absolute;
+            top: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 160px;
+            height: 45px;
+            background: #1a1a1a;
+            border-radius: 5px 5px 50px 50px;
+            box-shadow: inset 0 5px 15px rgba(0,0,0,1), 0 2px 2px rgba(255,255,255,0.3);
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            padding-bottom: 5px;
+        }
+        /* 内部隐约可见的机械排骨打字锤 */
+        .tw-hammers {
+            width: 120px;
+            height: 25px;
+            background: repeating-linear-gradient(90deg, transparent, transparent 3px, #555 3px, #777 5px);
+            border-radius: 50%;
+        }
+
+        /* 阶梯式键盘区域 */
+        .tw-keyboard-area {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 280px;
+            height: 75px;
+            background: #222;
+            border-radius: 8px;
+            box-shadow: inset 0 5px 15px rgba(0,0,0,0.8);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-evenly;
+            align-items: center;
+            padding: 5px 0;
+            perspective: 300px; /* 增加一点立体透视 */
+        }
+
+        /* 键盘按键行 */
+        .tw-key-row {
+            display: flex;
+            justify-content: center;
+            gap: 6px;
+        }
+        .tw-key-row:nth-child(2) { margin-left: 10px; }
+        .tw-key-row:nth-child(3) { margin-left: 20px; }
+
+        /* 复古圆形金属键帽 */
+        .tw-key {
+            width: 22px;
+            height: 22px;
+            border-radius: 50%;
+            background: radial-gradient(circle at top, #333, #111);
+            border: 2px solid #b5b5b5; /* 金属镶边 */
+            color: #eee;
+            font-family: 'Courier New', Courier, monospace;
+            font-weight: bold;
+            font-size: 10px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            box-shadow: 0 3px 5px rgba(0,0,0,0.8);
+            transform: rotateX(20deg);
+            transition: transform 0.05s, box-shadow 0.05s, border-color 0.05s;
+            pointer-events: none; /* 由全局键盘事件驱动，防止鼠标误触选中文本 */
+        }
+
+        /* 宽空格键 */
+        .tw-key-space { width: 120px; border-radius: 11px; }
+
+        /* 按下时的动画状态 */
+        .tw-key.is-pressed {
+            transform: rotateX(20deg) translateY(3px);
+            box-shadow: 0 0px 2px rgba(0,0,0,0.8);
+            border-color: #ddd;
+            background: radial-gradient(circle at top, #444, #222);
+        }
+
+        /* --- 收音机播放时的亮起状态 --- */
+        #retro-radio.is-playing .radio-dial {
+            background: radial-gradient(circle at center, #f5ffe8, #c6d9a1);
+            box-shadow: 0 5px 10px rgba(0,0,0,0.8), inset 0 0 15px rgba(0,0,0,0.3), 0 0 15px 5px rgba(200,255,150,0.4);
+        }
+
+        /* --- 关灯联动控制 --- */
+        .lamp-off { filter: brightness(0.2) contrast(1.1) !important; }
+        .ceiling-glow.lamp-off { opacity: 0 !important; filter: none !important; }
+        
+        .pendant-lamp-container.lamp-off .pendant-brass-fitting,
+        .pendant-lamp-container.lamp-off .pendant-shade { filter: brightness(0.12) contrast(1.1) !important; }
+        
+        .pendant-lamp-container.lamp-off .pendant-bulb { background: rgba(30, 30, 30, 0.4) !important; box-shadow: inset -5px -5px 15px rgba(0,0,0,0.8), inset 2px 2px 10px rgba(255,255,255,0.05) !important; opacity: 0.4 !important; filter: none !important; }
+        .pendant-lamp-container.lamp-off .bulb-filament { opacity: 0 !important; box-shadow: none !important; border: none !important; }
+        
+        .glass-overlay.lamp-off { background: radial-gradient(ellipse at center, transparent 60%, rgba(0,0,0,0.8) 100%) !important; filter: none !important; }
+
+        /* 关灯时的特俗发光逻辑 */
+        #retro-radio.lamp-off.is-playing .radio-dial {
+            /* 关灯时如果有音乐，表盘在暗室中显得更亮 */
+            filter: brightness(3.5) contrast(1.2) !important;
+            box-shadow: 0 5px 10px rgba(0,0,0,0.8), inset 0 0 15px rgba(0,0,0,0.3), 0 0 25px 10px rgba(180,255,120,0.7) !important;
+        }
+
+        /* 关灯时打字机和纸张变暗 */
+        .retro-typewriter.lamp-off .tw-body { filter: brightness(0.3) contrast(1.1) !important; }
+        .retro-typewriter.lamp-off .tw-paper { filter: brightness(0.2) sepia(0.5) !important; }
+
+
+        /* 开始屏幕 */
+        #start-screen { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background-color: rgba(0, 0, 0, 0.9); color: #fff; display: flex; flex-direction: column; justify-content: center; align-items: center; z-index: 50; cursor: pointer; transition: opacity 1s ease; }
+        #start-screen h1 { font-weight: 300; letter-spacing: 5px; margin-bottom: 10px; color: var(--lamp-glow); text-shadow: 0 0 20px rgba(255, 200, 50, 0.5); }
+        #start-screen p { color: #aaa; font-size: 0.9em; letter-spacing: 2px; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 0.5; } 50% { opacity: 1; } 100% { opacity: 0.5; } }
+
+        /* 响应式调整 */
+        @media (max-width: 768px) {
+            .window-frame { width: 95%; height: 65%; }
+            .pendant-shade { width: 240px; height: 55px; clip-path: polygon(37.1% 0, 62.9% 0, 100% 100%, 0% 100%); }
+            .pendant-bulb { width: 55px; height: 55px; bottom: -25px; }
+            .mantel-clock { transform: translateX(-50%) scale(0.65); bottom: -30px; left: 50%; }
+            
+            /* 收音机适配手机屏幕 */
+            .retro-radio {
+                transform: scale(0.55);
+                left: -8%;
+                bottom: -25px;
+                transform-origin: bottom left;
+            }
+            .retro-radio:hover { transform: scale(0.57); }
+
+            /* 打字机适配手机屏幕 */
+            .retro-typewriter {
+                transform: scale(0.5);
+                left: 58%;
+                bottom: -40px;
+                transform-origin: bottom right;
+            }
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1>午夜列车</h1>
+        <p>点击任意处开始旅程</p>
+    </div>
+
+    <!-- 3D 渲染容器 -->
+    <div id="canvas-container"></div>
+
+    <!-- 车厢内部结构层 -->
+    <div id="train-cabin">
+        <div class="ceiling-glow"></div>
+
+        <!-- 窗户玻璃区 -->
+        <div class="window-frame">
+            <div class="glass-overlay"></div>
+        </div>
+
+        <!-- 底部桌子平台 -->
+        <div id="table-platform">
+            <div class="table-top"></div>
+            <div class="table-front"></div>
+        </div>
+
+        <!-- 老式收音机 (新增) -->
+        <div id="retro-radio" class="retro-radio" title="点击切换：爵士 -> 古典 -> 电台白噪音 -> 关闭">
+            <div class="radio-antenna"></div>
+            <div class="radio-feet"></div>
+            <div class="radio-body">
+                <div class="radio-grill">
+                    <div class="radio-brand">MUSIC</div>
+                    <div class="radio-dial">
+                        <div class="dial-needle"></div>
+                        <div class="dial-knob"></div>
+                    </div>
+                    <div class="radio-controls">
+                        <div class="small-knob"></div>
+                        <div class="small-knob"></div>
+                        <div class="small-knob"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 桌子上的复古木质座钟 -->
+        <div class="mantel-clock">
+            <!-- 底座与外壳 -->
+            <div class="mc-base-1"></div>
+            <div class="mc-base-2"></div>
+            <div class="mc-base-3"></div>
+            <div class="mc-body"></div>
+            <div class="mc-triangle-left"></div>
+            <div class="mc-triangle-right"></div>
+            <div class="mc-shoulder-l"></div>
+            <div class="mc-shoulder-r"></div>
+            <div class="mc-arch"></div>
+
+            <!-- 钟面 -->
+            <div class="mc-face-container" id="clock-dial">
+                <div class="mc-brand">Bedford<br><span>Clock Collection</span></div>
+                <div class="mc-quartz">QUARTZ</div>
+                
+                <!-- 指针 -->
+                <div class="mc-hand-wrapper" id="hour-wrapper"><div class="mc-hand-hour"></div></div>
+                <div class="mc-hand-wrapper" id="minute-wrapper"><div class="mc-hand-min"></div></div>
+                <div class="mc-hand-wrapper" id="second-wrapper"><div class="mc-hand-sec"></div></div>
+                <div class="mc-center-pin"></div>
+                <!-- 罗马数字与刻度由 JS 动态生成 -->
+            </div>
+        </div>
+
+        <!-- 桌子右侧的复古打字机 (新增) -->
+        <div class="retro-typewriter" id="retro-typewriter">
+            <!-- 顶部纸张与机械结构 -->
+            <div class="tw-paper-feed">
+                <div class="tw-paper" id="tw-paper-content">
+                    <div>MIDNIGHT TRAIN LOG</div>
+                    <div>------------------</div>
+                </div>
+                <div class="tw-roller">
+                    <div class="tw-lever"></div>
+                </div>
+            </div>
+            
+            <!-- 机身结构 -->
+            <div class="tw-body">
+                <div class="tw-body-cutout">
+                    <div class="tw-hammers"></div>
+                </div>
+                <!-- 阶梯键盘区域 -->
+                <div class="tw-keyboard-area" id="tw-keyboard">
+                    <!-- 键帽由 JavaScript 动态生成以排版 -->
+                </div>
+            </div>
+        </div>
+
+        <!-- 全新复古工业吊灯 -->
+        <div class="pendant-lamp-container" title="点击开关灯">
+            <div class="pendant-wire"></div>
+            <div class="pendant-brass-fitting">
+                <div class="brass-stem"></div>
+                <div class="brass-bell"></div>
+                <div class="brass-ring"></div>
+            </div>
+            <div class="pendant-shade-wrapper">
+                <div class="pendant-shade"></div>
+                <div class="pendant-bulb">
+                    <div class="bulb-filament"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- 时钟逻辑初始化 ---
+        function initClock() {
+            const dial = document.getElementById('clock-dial');
+            
+            // 1. 生成表盘刻度 (Minute ticks)
+            for (let i = 0; i < 60; i++) {
+                const isHour = i % 5 === 0;
+                const tick = document.createElement('div');
+                tick.className = 'mc-min-tick';
+                const angle = i * 6; // 360 / 60
+                tick.style.transform = `translate(-50%, -50%) rotate(${angle}deg) translateY(-68px)`;
+                tick.style.height = isHour ? '5px' : '3px';
+                tick.style.width = isHour ? '2px' : '1px';
+                dial.appendChild(tick);
+            }
+
+            // 2. 生成罗马数字
+            const numerals = ['XII', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'];
+            numerals.forEach((num, index) => {
+                const angle = index * 30; // 360 / 12
+                const mark = document.createElement('div');
+                mark.className = 'mc-numeral';
+                mark.innerText = num;
+                const rad = angle * Math.PI / 180;
+                const tx = Math.sin(rad) * 54;
+                const ty = -Math.cos(rad) * 54;
+                mark.style.transform = `translate(${tx}px, ${ty}px)`;
+                dial.appendChild(mark);
+            });
+
+            // 3. 实时更新指针时间
+            function updateTime() {
+                const now = new Date();
+                const s = now.getSeconds();
+                const m = now.getMinutes();
+                const h = now.getHours();
+
+                const secDeg = s * 6; 
+                const minDeg = m * 6 + s * 0.1;
+                const hourDeg = (h % 12) * 30 + m * 0.5;
+
+                document.getElementById('second-wrapper').style.transform = `rotate(${secDeg}deg)`;
+                document.getElementById('minute-wrapper').style.transform = `rotate(${minDeg}deg)`;
+                document.getElementById('hour-wrapper').style.transform = `rotate(${hourDeg}deg)`;
+            }
+            setInterval(updateTime, 100);
+            updateTime();
+        }
+        initClock();
+
+        // --- 灯光开关状态管理 ---
+        let isLampOn = true;
+        let lampLight; 
+
+        document.querySelector('.pendant-lamp-container').addEventListener('click', (e) => {
+            e.stopPropagation(); 
+            isLampOn = !isLampOn;
+            
+            // 切换所有需要联动的 UI 暗色状态
+            document.querySelector('.pendant-lamp-container').classList.toggle('lamp-off', !isLampOn);
+            document.querySelector('.ceiling-glow').classList.toggle('lamp-off', !isLampOn);
+            document.querySelector('.glass-overlay').classList.toggle('lamp-off', !isLampOn);
+            document.getElementById('table-platform').classList.toggle('lamp-off', !isLampOn);
+            document.querySelector('.mantel-clock').classList.toggle('lamp-off', !isLampOn);
+            document.getElementById('retro-radio').classList.toggle('lamp-off', !isLampOn);
+            document.getElementById('retro-typewriter').classList.toggle('lamp-off', !isLampOn);
+            
+            if (lampLight) {
+                lampLight.intensity = isLampOn ? 1.5 : 0;
+            }
+        });
+
+        // --- 收音机状态与音乐逻辑 ---
+        let radioState = 0; // 0:关闭, 1:爵士, 2:古典, 3:电台静电
+        let radioNoiseGain = null;
+
+        // 【修复点 1】：改用极其稳定的真实公共网络电台直播流 (Radio Swiss Jazz & Classic)
+        const jazzStream = 'https://stream.srg-ssr.ch/m/rsj/mp3_128'; 
+        const classicStream = 'https://stream.srg-ssr.ch/m/rsc_de/mp3_128'; 
+
+        const jazzAudio = new Audio();
+        jazzAudio.crossOrigin = "anonymous";
+        jazzAudio.volume = 0.6;
+
+        const classicAudio = new Audio();
+        classicAudio.crossOrigin = "anonymous";
+        classicAudio.volume = 0.6;
+
+        document.getElementById('retro-radio').addEventListener('click', (e) => {
+            e.stopPropagation();
+            if(!audioCtx) return; 
+
+            radioState = (radioState + 1) % 4; // 状态循环切换
+            
+            const radioEl = document.getElementById('retro-radio');
+            const needle = document.querySelector('.dial-needle');
+
+            // 【修复点 2】：切换前彻底断开直播流以节省带宽和防止内存泄漏
+            jazzAudio.pause();
+            jazzAudio.removeAttribute('src'); 
+            jazzAudio.load();
+            
+            classicAudio.pause();
+            classicAudio.removeAttribute('src');
+            classicAudio.load();
+            
+            if (radioNoiseGain) radioNoiseGain.gain.value = 0;
+            radioEl.classList.remove('is-playing');
+
+            // 根据状态重新挂载数据源并播放
+            switch(radioState) {
+                case 1: // 爵士乐电台
+                    jazzAudio.src = jazzStream;
+                    jazzAudio.play().then(() => {
+                        console.log("正在播放: Radio Swiss Jazz (实时直播)");
+                    }).catch(err => {
+                        console.error('爵士乐电台播放失败:', err);
+                    });
+                    needle.style.transform = 'rotate(-20deg)';
+                    radioEl.classList.add('is-playing');
+                    break;
+                case 2: // 古典乐电台
+                    classicAudio.src = classicStream;
+                    classicAudio.play().then(() => {
+                        console.log("正在播放: Radio Swiss Classic (实时直播)");
+                    }).catch(err => {
+                        console.error('古典乐电台播放失败:', err);
+                    });
+                    needle.style.transform = 'rotate(20deg)';
+                    radioEl.classList.add('is-playing');
+                    break;
+                case 3: // 电台白噪音
+                    console.log("正在播放: 合成白噪音");
+                    if(radioNoiseGain) radioNoiseGain.gain.value = 0.8;
+                    needle.style.transform = 'rotate(60deg)';
+                    radioEl.classList.add('is-playing');
+                    break;
+                case 0: // 关闭
+                default:
+                    console.log("收音机已关闭");
+                    needle.style.transform = 'rotate(-60deg)';
+                    break;
+            }
+        });
+
+        // --- Web Audio API: 合成列车白噪音与收音机静电 ---
+        let audioCtx;
+        let globalNoiseBuffer = null; // 新增全局白噪音引用，用于合成打字机音效
+
+        function initAudio() {
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const bufferSize = audioCtx.sampleRate * 2;
+            const noiseBuffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+            const output = noiseBuffer.getChannelData(0);
+            let lastOut = 0;
+            for (let i = 0; i < bufferSize; i++) {
+                let white = Math.random() * 2 - 1;
+                output[i] = (lastOut + (0.02 * white)) / 1.02;
+                lastOut = output[i];
+                output[i] *= 3.5; 
+            }
+            globalNoiseBuffer = noiseBuffer; // 保存以供打字机使用
+
+            // 列车低频轰鸣
+            const rumbleSource = audioCtx.createBufferSource();
+            rumbleSource.buffer = noiseBuffer;
+            rumbleSource.loop = true;
+            const rumbleFilter = audioCtx.createBiquadFilter();
+            rumbleFilter.type = 'lowpass';
+            rumbleFilter.frequency.value = 150; 
+            const rumbleGain = audioCtx.createGain();
+            rumbleGain.gain.value = 2.0;
+            rumbleSource.connect(rumbleFilter);
+            rumbleFilter.connect(rumbleGain);
+            rumbleGain.connect(audioCtx.destination);
+            rumbleSource.start();
+
+            // 列车高频风声
+            const hissSource = audioCtx.createBufferSource();
+            hissSource.buffer = noiseBuffer; 
+            hissSource.loop = true;
+            const hissFilter = audioCtx.createBiquadFilter();
+            hissFilter.type = 'highpass';
+            hissFilter.frequency.value = 2000;
+            const hissGain = audioCtx.createGain();
+            hissGain.gain.value = 0.1;
+            hissSource.connect(hissFilter);
+            hissFilter.connect(hissGain);
+            hissGain.connect(audioCtx.destination);
+            hissSource.start();
+
+            // 生成收音机的独有频段电台静电噪音
+            radioNoiseGain = audioCtx.createGain();
+            radioNoiseGain.gain.value = 0; // 默认静音
+            const radioFilter = audioCtx.createBiquadFilter();
+            radioFilter.type = 'bandpass';
+            radioFilter.frequency.value = 800; // 窄带感，复古电台音质
+            radioFilter.Q.value = 1.5;
+
+            const radioNoiseSource = audioCtx.createBufferSource();
+            radioNoiseSource.buffer = noiseBuffer;
+            radioNoiseSource.loop = true;
+            radioNoiseSource.connect(radioFilter);
+            radioFilter.connect(radioNoiseGain);
+            radioNoiseGain.connect(audioCtx.destination);
+            radioNoiseSource.start();
+        }
+
+        // --- 打字机键盘构建与打字逻辑 ---
+        function initTypewriter() {
+            const kbArea = document.getElementById('tw-keyboard');
+            const layout = [
+                ['Q','W','E','R','T','Y','U','I','O','P'],
+                ['A','S','D','F','G','H','J','K','L'],
+                ['Z','X','C','V','B','N','M']
+            ];
+
+            // 动态生成键盘 HTML
+            layout.forEach(row => {
+                const rowDiv = document.createElement('div');
+                rowDiv.className = 'tw-key-row';
+                row.forEach(key => {
+                    const keyDiv = document.createElement('div');
+                    keyDiv.className = 'tw-key';
+                    keyDiv.innerText = key;
+                    keyDiv.id = 'tw-key-' + key;
+                    rowDiv.appendChild(keyDiv);
+                });
+                kbArea.appendChild(rowDiv);
+            });
+
+            // 添加空格键行
+            const spaceRow = document.createElement('div');
+            spaceRow.className = 'tw-key-row';
+            const spaceKey = document.createElement('div');
+            spaceKey.className = 'tw-key tw-key-space';
+            spaceKey.id = 'tw-key-SPACE';
+            spaceRow.appendChild(spaceKey);
+            kbArea.appendChild(spaceRow);
+
+            const paperContent = document.getElementById('tw-paper-content');
+            let currentLine = document.createElement('div');
+            paperContent.appendChild(currentLine);
+
+            // 合成打字机械“咔嗒”声
+            function playTypeSound() {
+                if(!audioCtx || !globalNoiseBuffer) return;
+                const t = audioCtx.currentTime;
+
+                // 机械金属敲击声 (振荡器)
+                const osc = audioCtx.createOscillator();
+                const oscGain = audioCtx.createGain();
+                osc.type = 'square';
+                osc.frequency.setValueAtTime(400, t);
+                osc.frequency.exponentialRampToValueAtTime(100, t + 0.03);
+                oscGain.gain.setValueAtTime(0.15, t);
+                oscGain.gain.exponentialRampToValueAtTime(0.01, t + 0.04);
+                osc.connect(oscGain).connect(audioCtx.destination);
+                osc.start(t);
+                osc.stop(t + 0.05);
+
+                // 纸张与机械摩擦的噪音快照
+                const noiseSource = audioCtx.createBufferSource();
+                noiseSource.buffer = globalNoiseBuffer;
+                const noiseFilter = audioCtx.createBiquadFilter();
+                noiseFilter.type = 'highpass';
+                noiseFilter.frequency.value = 2000;
+                const noiseGain = audioCtx.createGain();
+                noiseGain.gain.setValueAtTime(0.4, t);
+                noiseGain.gain.exponentialRampToValueAtTime(0.01, t + 0.05);
+                noiseSource.connect(noiseFilter).connect(noiseGain).connect(audioCtx.destination);
+                noiseSource.start(t);
+                noiseSource.stop(t + 0.05);
+            }
+
+            // 合成回车拨铃声 (Ding!)
+            function playDingSound() {
+                if(!audioCtx) return;
+                const t = audioCtx.currentTime;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = 'sine';
+                osc.frequency.setValueAtTime(1800, t); // 高频钟声
+                gain.gain.setValueAtTime(0.3, t);
+                gain.gain.exponentialRampToValueAtTime(0.001, t + 1.2); // 长尾音
+                osc.connect(gain).connect(audioCtx.destination);
+                osc.start(t);
+                osc.stop(t + 1.2);
+            }
+
+            // 监听全局键盘输入事件
+            document.addEventListener('keydown', (e) => {
+                if (document.getElementById('start-screen').style.display !== 'none') return; // 初始屏幕屏蔽
+
+                let keyId = e.key.toUpperCase();
+                if (e.code === 'Space') keyId = 'SPACE';
+
+                const visualKey = document.getElementById('tw-key-' + keyId);
+                
+                // 处理实体动画与发声
+                if (visualKey || e.key === 'Enter' || e.key === 'Backspace' || e.code === 'Space') {
+                    e.preventDefault(); // 阻止浏览器快捷键（比如空格翻页）
+                    
+                    if (visualKey) {
+                        visualKey.classList.add('is-pressed');
+                        setTimeout(() => visualKey.classList.remove('is-pressed'), 80);
+                    }
+                    
+                    if (e.key === 'Enter') {
+                        playDingSound();
+                        currentLine = document.createElement('div');
+                        paperContent.appendChild(currentLine);
+                    } else if (e.key === 'Backspace') {
+                        playTypeSound();
+                        currentLine.innerText = currentLine.innerText.slice(0, -1);
+                    } else if (e.key.length === 1) {
+                        playTypeSound();
+                        currentLine.innerText += e.key;
+                    }
+                    
+                    // 保持纸张滚动到底部
+                    paperContent.scrollTop = paperContent.scrollHeight;
+                }
+            });
+        }
+        initTypewriter();
+
+        // --- Three.js 场景构建 ---
+        let scene, camera, renderer;
+        let sceneryObjects = [];
+        let cabinGroup;
+        let speed = 400; 
+        let clock = new THREE.Clock();
+        let passingLight; 
+
+        // 昼夜交替系统变量
+        let dayDuration = 90; 
+        let globalAmbientLight;
+        let starsMat;
+        let windowLightMat, streetLightMat, haloLightMat;
+
+        const skyColors = [
+            { t: 0.00, color: new THREE.Color(0x0c1422) }, { t: 0.20, color: new THREE.Color(0x0c1422) },
+            { t: 0.28, color: new THREE.Color(0x3a2232) }, { t: 0.35, color: new THREE.Color(0x8a554a) },
+            { t: 0.45, color: new THREE.Color(0x6699ff) }, { t: 0.55, color: new THREE.Color(0x4488ff) },
+            { t: 0.65, color: new THREE.Color(0xff9955) }, { t: 0.72, color: new THREE.Color(0x6a3a42) },
+            { t: 0.80, color: new THREE.Color(0x0c1422) }, { t: 1.00, color: new THREE.Color(0x0c1422) } 
+        ];
+
+        function getInterpolatedColor(timeT) {
+            for (let i = 0; i < skyColors.length - 1; i++) {
+                if (timeT >= skyColors[i].t && timeT <= skyColors[i+1].t) {
+                    const range = skyColors[i+1].t - skyColors[i].t;
+                    const lerpFactor = (timeT - skyColors[i].t) / range;
+                    return skyColors[i].color.clone().lerp(skyColors[i+1].color, lerpFactor);
+                }
+            }
+            return skyColors[0].color;
+        }
+
+        function initThreeJS() {
+            const container = document.getElementById('canvas-container');
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x0c1422);
+            scene.fog = new THREE.FogExp2(0x0c1422, 0.0012);
+
+            globalAmbientLight = new THREE.AmbientLight(0x1a2233, 0.75); 
+            scene.add(globalAmbientLight);
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 1, 3000);
+            camera.position.set(0, 10, 0);
+            scene.add(camera);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+            container.appendChild(renderer.domElement);
+
+            buildCabinWall();
+            createStars();
+            createMountains();
+            createScenery(); 
+
+            window.addEventListener('resize', onWindowResize, false);
+            animate();
+        }
+
+        function buildCabinWall() {
+            if (cabinGroup) camera.remove(cabinGroup);
+            cabinGroup = new THREE.Group();
+            cabinGroup.position.set(0, 0, -20);
+
+            const fov = camera.fov * Math.PI / 180;
+            const heightAtZ = 2 * Math.tan(fov / 2) * 20; 
+            const widthAtZ = heightAtZ * camera.aspect;
+            
+            let cssWidth, cssHeight;
+            if (window.innerWidth <= 768) {
+                cssWidth = window.innerWidth * 0.95;
+                cssHeight = window.innerHeight * 0.65;
+            } else {
+                cssWidth = Math.min(window.innerWidth * 0.85, 1200);
+                cssHeight = window.innerHeight * 0.75;
+            }
+            
+            const holeH = (cssHeight / window.innerHeight) * heightAtZ;
+            const holeW = (cssWidth / window.innerWidth) * widthAtZ;
+            const hw = holeW / 2;
+            const hh = holeH / 2;
+            const r = 1.0;
+
+            const bottomOffset = 200; 
+            const extW = widthAtZ * 2;
+            const extH = heightAtZ * 2;
+
+            const shape = new THREE.Shape();
+            shape.moveTo(-extW, extH);
+            shape.lineTo(extW, extH);
+            shape.lineTo(extW, -extH - bottomOffset);
+            shape.lineTo(-extW, -extH - bottomOffset);
+            shape.lineTo(-extW, extH); 
+
+            const hole = new THREE.Path();
+            hole.moveTo(-hw + r, -hh);
+            hole.lineTo(hw - r, -hh);
+            hole.quadraticCurveTo(hw, -hh, hw, -hh + r);
+            hole.lineTo(hw, hh - r);
+            hole.quadraticCurveTo(hw, hh, hw - r, hh);
+            hole.lineTo(-hw + r, hh);
+            hole.quadraticCurveTo(-hw, hh, -hw, hh - r);
+            hole.lineTo(-hw, -hh + r);
+            hole.quadraticCurveTo(-hw, -hh, -hw + r, -hh);
+            shape.holes.push(hole);
+
+            const wallGeo = new THREE.ShapeGeometry(shape);
+            const wallMat = new THREE.MeshStandardMaterial({ color: 0x2a150a, roughness: 0.85, metalness: 0.15 });
+            const wall = new THREE.Mesh(wallGeo, wallMat);
+            cabinGroup.add(wall);
+
+            const lineGeo = new THREE.BoxGeometry(0.1, extH * 2 + bottomOffset, 0.2);
+            const lineMat = new THREE.MeshStandardMaterial({ color: 0x1a0804, roughness: 1.0 });
+            for(let i = -widthAtZ; i < widthAtZ; i += 1.5) {
+                if (i > -hw && i < hw) continue;
+                const line = new THREE.Mesh(lineGeo, lineMat);
+                line.position.set(i, -bottomOffset / 2, 0.05);
+                cabinGroup.add(line);
+            }
+
+            const frameMat = new THREE.MeshStandardMaterial({ color: 0x200c06, roughness: 0.8 });
+            const thickness = 1;
+            const depth = 2;
+            
+            const topF = new THREE.Mesh(new THREE.BoxGeometry(holeW, thickness, depth), frameMat);
+            topF.position.set(0, hh + thickness/2, depth/2 - 0.5);
+            cabinGroup.add(topF);
+            const botF = new THREE.Mesh(new THREE.BoxGeometry(holeW, thickness, depth), frameMat);
+            botF.position.set(0, -hh - thickness/2, depth/2 - 0.5);
+            cabinGroup.add(botF);
+            const leftF = new THREE.Mesh(new THREE.BoxGeometry(thickness, holeH + thickness*2, depth), frameMat);
+            leftF.position.set(-hw - thickness/2, 0, depth/2 - 0.5);
+            cabinGroup.add(leftF);
+            const rightF = new THREE.Mesh(new THREE.BoxGeometry(thickness, holeH + thickness*2, depth), frameMat);
+            rightF.position.set(hw + thickness/2, 0, depth/2 - 0.5);
+            cabinGroup.add(rightF);
+
+            const vDiv = new THREE.Mesh(new THREE.BoxGeometry(0.5, holeH, 1), frameMat);
+            vDiv.position.set(0, 0, 0);
+            cabinGroup.add(vDiv);
+            const hDiv = new THREE.Mesh(new THREE.BoxGeometry(holeW, 0.5, 1), frameMat);
+            hDiv.position.set(0, hh * 0.3, 0);
+            cabinGroup.add(hDiv);
+
+            lampLight = new THREE.PointLight(0xffca60, isLampOn ? 1.5 : 0, 60);
+            lampLight.position.set(0, 8, 4);
+            cabinGroup.add(lampLight);
+
+            passingLight = new THREE.PointLight(0x88bbff, 1.5, 120); 
+            passingLight.position.set(-40, 0, 6);
+            cabinGroup.add(passingLight);
+
+            camera.add(cabinGroup); 
+        }
+
+        function createStars() {
+            const starGeo = new THREE.BufferGeometry();
+            const starCount = 800;
+            const starPos = new Float32Array(starCount * 3);
+            for(let i=0; i<starCount; i++) {
+                starPos[i*3] = (Math.random() - 0.5) * 2000;
+                starPos[i*3+1] = Math.random() * 500 + 100;
+                starPos[i*3+2] = (Math.random() - 0.5) * 2000;
+            }
+            starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+            starsMat = new THREE.PointsMaterial({color: 0xffffff, size: 1.5, transparent: true, opacity: 0.8});
+            const stars = new THREE.Points(starGeo, starsMat);
+            scene.add(stars);
+        }
+
+        function createMountains() {
+            const mtnGeo = new THREE.PlaneGeometry(3000, 500, 32, 10);
+            const pos = mtnGeo.attributes.position;
+            for(let i=0; i<pos.count; i++) {
+                pos.setZ(i, Math.random() * 100);
+                if(pos.getY(i) > 0) pos.setY(i, pos.getY(i) + Math.random() * 200);
+            }
+            mtnGeo.computeVertexNormals();
+            const mtnMat = new THREE.MeshLambertMaterial({color: 0x1a2530});
+            const mountains = new THREE.Mesh(mtnGeo, mtnMat);
+            mountains.position.set(0, 50, -1500);
+            mountains.rotation.x = -Math.PI / 10;
+            scene.add(mountains);
+        }
+
+        function createScenery() {
+            windowLightMat = new THREE.MeshBasicMaterial({color: 0xffd699, transparent: true, opacity: 0.9});
+            streetLightMat = new THREE.MeshBasicMaterial({color: 0xffeedd, transparent: true, opacity: 1.0});
+            haloLightMat = new THREE.MeshBasicMaterial({color: 0xffeedd, transparent: true, opacity: 0.15, side: THREE.DoubleSide});
+
+            const pineTrunkMat = new THREE.MeshLambertMaterial({color: 0x15100a});
+            const pineLeafMat = new THREE.MeshLambertMaterial({color: 0x0a150c}); 
+            const houseBodyMat = new THREE.MeshLambertMaterial({color: 0x1a1a1a});
+            const houseRoofMat = new THREE.MeshLambertMaterial({color: 0x111111});
+
+            for(let i = 0; i < 180; i++) {
+                const rand = Math.random();
+                let obj = new THREE.Group();
+                const side = Math.random() > 0.5 ? 1 : -1;
+
+                if (rand < 0.75) {
+                    const trunk = new THREE.Mesh(new THREE.BoxGeometry(2, 10, 2), pineTrunkMat);
+                    trunk.position.y = 5;
+                    const l1 = new THREE.Mesh(new THREE.ConeGeometry(8, 20, 5), pineLeafMat);
+                    l1.position.y = 15;
+                    const l2 = new THREE.Mesh(new THREE.ConeGeometry(6, 15, 5), pineLeafMat);
+                    l2.position.y = 25;
+                    const l3 = new THREE.Mesh(new THREE.ConeGeometry(4, 12, 5), pineLeafMat);
+                    l3.position.y = 33;
+                    obj.add(trunk, l1, l2, l3);
+                    obj.scale.z = 3.5; 
+                    obj.position.x = side * (Math.random() * 150 + 40);
+                    obj.userData.type = 'tree';
+                } else { 
+                    const body = new THREE.Mesh(new THREE.BoxGeometry(15, 12, 15), houseBodyMat);
+                    body.position.y = 6;
+                    const roof = new THREE.Mesh(new THREE.ConeGeometry(14, 8, 4), houseRoofMat);
+                    roof.rotation.y = Math.PI / 4;
+                    roof.position.y = 16;
+                    const win = new THREE.Mesh(new THREE.PlaneGeometry(4, 5), windowLightMat);
+                    win.position.set(side * -7.6, 6, 0); 
+                    win.rotation.y = side === 1 ? -Math.PI/2 : Math.PI/2;
+                    obj.add(body, roof, win);
+                    obj.scale.z = 1.5; 
+                    obj.position.x = side * (Math.random() * 100 + 80);
+                    obj.userData.type = 'house';
+                }
+
+                obj.position.y = 0;
+                obj.position.z = -Math.random() * 2500; 
+                obj.userData.side = side;
+                scene.add(obj);
+                sceneryObjects.push(obj);
+            }
+
+            const groundGeo = new THREE.PlaneGeometry(800, 3500);
+            const groundMat = new THREE.MeshLambertMaterial({color: 0x151c15});
+            const ground = new THREE.Mesh(groundGeo, groundMat);
+            ground.rotation.x = -Math.PI / 2;
+            ground.position.y = -1;
+            scene.add(ground);
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            buildCabinWall(); 
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            const delta = clock.getDelta();
+            const time = clock.getElapsedTime();
+
+            const cycleProgress = (time % dayDuration) / dayDuration;
+            const currentSkyColor = getInterpolatedColor(cycleProgress);
+            
+            scene.background.copy(currentSkyColor);
+            scene.fog.color.copy(currentSkyColor);
+
+            let dayFactor = 0;
+            if (cycleProgress > 0.25 && cycleProgress < 0.75) {
+                dayFactor = Math.sin((cycleProgress - 0.25) / 0.5 * Math.PI);
+            }
+
+            globalAmbientLight.intensity = 0.75 + dayFactor * 2.0; 
+            globalAmbientLight.color.lerpColors(new THREE.Color(0x1a2233), new THREE.Color(0xfff5e6), dayFactor);
+
+            if (starsMat) starsMat.opacity = 0.8 * (1 - dayFactor);
+            if (windowLightMat) windowLightMat.opacity = 0.9 * (1 - dayFactor);
+            if (streetLightMat) streetLightMat.opacity = 1.0 * (1 - dayFactor);
+            if (haloLightMat) haloLightMat.opacity = 0.15 * (1 - dayFactor);
+
+            if (passingLight) passingLight.intensity = 1.5 * (1 - Math.pow(dayFactor, 0.5));
+
+            const moveDistance = speed * delta;
+            
+            sceneryObjects.forEach(obj => {
+                obj.position.z += moveDistance;
+                if(obj.position.z > 50) {
+                    obj.position.z -= 2500; 
+                    const side = obj.userData.side;
+                    if (obj.userData.type === 'house') {
+                        obj.position.x = side * (Math.random() * 100 + 80); 
+                    } else {
+                        obj.position.x = side * (Math.random() * 150 + 40);
+                    }
+                }
+            });
+            
+            if (passingLight) {
+                passingLight.position.x += 18 * delta; 
+                if (passingLight.position.x > 40) {
+                    passingLight.position.x = -60 - Math.random() * 500; 
+                    passingLight.position.y = (Math.random() - 0.5) * 15; 
+                }
+            }
+
+            camera.position.x = 0;
+            camera.position.y = 10;
+            camera.rotation.z = 0;
+
+            renderer.render(scene, camera);
+        }
+
+        document.getElementById('start-screen').addEventListener('click', function() {
+            this.style.opacity = '0';
+            this.style.pointerEvents = 'none'; 
+            setTimeout(() => { this.style.display = 'none'; }, 1000);
+
+            if(!audioCtx) initAudio();
+            if(!scene) initThreeJS();
+
+            // 【修复点 3】：通过静音短片主动解锁浏览器的媒体权限，以便稍后动态挂载直播流
+            const silentWav = "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
+            const unlockAudio = (audio) => {
+                const prevSrc = audio.src;
+                audio.src = silentWav;
+                audio.play().then(() => {
+                    audio.pause();
+                    audio.src = prevSrc; // 恢复为空
+                }).catch(err => console.log('浏览器环境限制静默解锁:', err));
+            };
+            
+            unlockAudio(jazzAudio);
+            unlockAudio(classicAudio);
+        });
+    </script>
+</body>
+</html>
